@@ -63,9 +63,18 @@ h2{font-size:14px;font-weight:600;color:var(--t2);margin-bottom:12px}
 .foot{text-align:center;color:var(--t3);font-size:12px;margin-top:34px}.foot a{color:var(--t2)}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:12px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}.toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+#fx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#fx i{position:absolute;top:-20px;background:rgba(160,200,255,.55);animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,110vh)}}
+.h{cursor:pointer}.h.sel{background:var(--s3);outline:1px solid var(--warm)}
+.chart{width:100%;height:170px;display:block;cursor:crosshair}
+.cmp{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;text-align:center;margin-top:14px}
+.cmp .k{font-size:46px;font-weight:300}.cmp .vs{color:var(--warm);font-weight:600;font-size:15px;max-width:150px}
+.search.in input{padding:11px 14px;font-size:15px}
 </style>
 </head>
 <body>
+<div id="fx"></div>
 <div class="app">
   <div class="top">
     <div class="brand"><i>Kelvin</i>Cast<small>Weather on the absolute scale</small></div>
@@ -94,7 +103,7 @@ h2{font-size:14px;font-weight:600;color:var(--t2);margin-bottom:12px}
   </section>
 
   <section class="card fit" style="margin-top:14px">
-    <h2>What to wear</h2>
+    <h2 id="fT">What to wear now</h2>
     <div class="hd" id="fHd"></div><div class="band" id="fBand"></div>
     <div class="items" id="fItems"></div>
   </section>
@@ -103,6 +112,9 @@ h2{font-size:14px;font-weight:600;color:var(--t2);margin-bottom:12px}
     <section class="card"><h2>Next 24 hours</h2><div class="hours" id="hours"></div></section>
     <section class="card"><h2>7-day forecast</h2><div id="days"></div></section>
   </div>
+
+  <section class="card" style="margin-top:14px"><h2>Temperature, next 24 hours</h2><svg class="chart" id="chart" viewBox="0 0 700 170" preserveAspectRatio="none"></svg><div class="lab" id="chartL" style="margin-top:8px">Tap the chart or any hour to see what to wear then.</div></section>
+  <section class="card" style="margin-top:14px"><h2>Compare with another city</h2><div class="search in" style="margin:0"><input id="q2" type="text" placeholder="Search a city to compare…" autocomplete="off" aria-label="Compare city"><div class="sug" id="sug2"></div></div><div class="cmp" id="cmp"><div class="lab" style="grid-column:1/-1">Pick a city to see the gap in kelvin.</div></div></section>
 
   <div class="grid g4">
     <div class="card"><h2>Wind</h2><div class="k" id="wind"></div><div class="lab" id="windD"></div></div>
@@ -171,7 +183,7 @@ function hm(s){return s.slice(11,16)}
 
 function load(){
  $('hero').style.opacity='.55';
- var u='https://api.open-meteo.com/v1/forecast?latitude='+S.lat+'&longitude='+S.lon+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto&forecast_days=7';
+ var u='https://api.open-meteo.com/v1/forecast?latitude='+S.lat+'&longitude='+S.lon+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,pressure_msl&hourly=temperature_2m,apparent_temperature,wind_speed_10m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto&forecast_days=7';
  var q=fetch(u).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){W=d;$('err').classList.remove('on')}).catch(function(){
   $('err').textContent='Could not load live weather. Check your connection and press refresh.';$('err').classList.add('on')});
  var a=fetch('https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+S.lat+'&longitude='+S.lon+'&current=us_aqi').then(function(r){return r.ok?r.json():null}).then(function(d){A=d}).catch(function(){A=null});
@@ -198,14 +210,11 @@ function render(){
  g+='<div class="lm" style="bottom:'+pos(K)+'%;left:36px;color:var(--warm);margin-top:-22px"><b>'+Math.round(K)+' K</b> now</div>';
  $('gl').innerHTML=g;
 
- var o=outfit(c.apparent_temperature,c.weather_code,c.wind_speed_10m,uv,pp);
- $('fHd').textContent=o.head;$('fBand').textContent=o.band;
- $('fItems').innerHTML=o.items.map(function(x){return'<span>'+x+'</span>'}).join('')+o.add.map(function(x){return'<span class="add">+ '+x+'</span>'}).join('');
-
+ fit(-1);
  var i0=Math.max(0,h.time.findIndex(function(x){return x>=c.time.slice(0,13)+':00'})),hs='';
  for(var i=i0;i<i0+24&&i<h.time.length;i++){var hw=wx(h.weather_code[i],1),p=h.precipitation_probability[i];
-  hs+='<div class="h'+(i==i0?' now':'')+'"><small>'+(i==i0?'Now':h.time[i].slice(11,13)+':00')+'</small><div>'+EM[hw[1]]+'</div><b>'+n(h.temperature_2m[i])+'°</b>'+(p>=20?'<em>'+p+'%</em>':'')+'</div>'}
- $('hours').innerHTML=hs;
+  hs+='<div class="h'+(i==i0?' now':'')+'" data-h="'+i+'"><small>'+(i==i0?'Now':h.time[i].slice(11,13)+':00')+'</small><div>'+EM[hw[1]]+'</div><b>'+n(h.temperature_2m[i])+'°</b>'+(p>=20?'<em>'+p+'%</em>':'')+'</div>'}
+ $('hours').innerHTML=hs;chart(i0);drawCmp();fx(w[1]);
 
  var mn=Math.min.apply(null,d.temperature_2m_min),mx=Math.max.apply(null,d.temperature_2m_max),r=mx-mn||1,ds='',N=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
  d.time.forEach(function(x,i){var L=(d.temperature_2m_min[i]-mn)/r*100,Wd=(d.temperature_2m_max[i]-d.temperature_2m_min[i])/r*100;
@@ -219,7 +228,7 @@ function render(){
  $('sr').textContent=hm(d.sunrise[0]);$('ss').textContent=hm(d.sunset[0]);
  var m=function(s){return+s.slice(11,13)*60+ +s.slice(14,16)},dl=m(d.sunset[0])-m(d.sunrise[0]);$('dl').textContent=Math.floor(dl/60)+' h '+dl%60+' min of daylight';
  if(A&&A.current&&A.current.us_aqi!=null){var a=Math.round(A.current.us_aqi);$('aqi').textContent=a;$('aqL').textContent=aqiL(a);$('aqm').style.left=Math.min(100,a/300*100)+'%'}else{$('aqi').textContent='--';$('aqL').textContent='No data';$('aqm').style.left='0'}
- $('fact').textContent='Kelvin fact: '+FACTS[Math.floor(Math.random()*FACTS.length)];
+ $('fact').textContent=fact(K);
  chips();
 }
 
@@ -255,6 +264,46 @@ var tm;$('q').addEventListener('input',function(){var v=this.value.trim();clearT
   Array.prototype.forEach.call($('sug').children,function(el){el.onclick=function(){var r=rs[+el.getAttribute('data-i')];$('q').value='';$('sug').classList.remove('on');go(r.name,r.latitude,r.longitude,r.country)}})}).catch(function(){})},280)});
 $('q').addEventListener('keydown',function(e){if(e.key=='Enter'&&$('sug').firstChild)$('sug').firstChild.click()});
 
+
+var CN=24,I0=0,CM=null;
+function fit(i){var c=W.current,d=W.daily,h=W.hourly,uv=d.uv_index_max[0]||0,pp=d.precipitation_probability_max[0]||0,o;
+ if(i<0)o=outfit(c.apparent_temperature,c.weather_code,c.wind_speed_10m,uv,pp);
+ else o=outfit(h.apparent_temperature[i],h.weather_code[i],h.wind_speed_10m[i],uv,h.precipitation_probability[i]||0);
+ $('fT').textContent=i<0?'What to wear now':'What to wear at '+h.time[i].slice(11,16);
+ $('fHd').textContent=o.head;$('fBand').textContent=o.band;
+ $('fItems').innerHTML=o.items.map(function(x){return'<span>'+x+'</span>'}).join('')+o.add.map(function(x){return'<span class="add">+ '+x+'</span>'}).join('')}
+function pick(i){if(!W||i<I0||i>=I0+CN)return;
+ Array.prototype.forEach.call($('hours').children,function(x){x.classList.toggle('sel',+x.getAttribute('data-h')==i)});
+ var l=$('cl');if(l){var x=20+(i-I0)/(CN-1)*660;l.setAttribute('x1',x);l.setAttribute('x2',x)}
+ fit(i)}
+function chart(i0){var h=W.hourly,v=[],T=[],i;I0=i0;
+ for(i=0;i<24&&i0+i<h.time.length;i++){v.push(U[S.unit].f(h.temperature_2m[i0+i]));T.push(h.time[i0+i].slice(11,16))}
+ CN=v.length;var mn=Math.min.apply(null,v),mx=Math.max.apply(null,v),r=mx-mn||1;
+ var pts=v.map(function(y,i){return(20+i/(CN-1)*660).toFixed(1)+','+(150-(y-mn)/r*110).toFixed(1)}).join(' ');
+ $('chart').innerHTML='<defs><linearGradient id="cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffb020" stop-opacity=".35"/><stop offset="1" stop-color="#4f8cff" stop-opacity="0"/></linearGradient></defs><polygon points="20,170 '+pts+' 680,170" fill="url(#cg)"/><polyline points="'+pts+'" fill="none" stroke="#ffb020" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line id="cl" y1="0" y2="170" x1="-10" x2="-10" stroke="#fff" stroke-opacity=".4" vector-effect="non-scaling-stroke"/>';
+ var a=v.indexOf(mn),b=v.indexOf(mx),u=U[S.unit].s;
+ $('chartL').textContent='Low '+Math.round(mn)+u+' at '+T[a]+' · High '+Math.round(mx)+u+' at '+T[b]+'. Tap the chart or any hour to see what to wear then.'}
+function fx(y){var e=$('fx');e.innerHTML='';
+ if(!(y=='rain'||y=='snow'||y=='storm')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+ var sn=y=='snow',o='';for(var i=0;i<(sn?30:45);i++)o+='<i style="left:'+Math.random()*100+'%;width:'+(sn?4:2)+'px;height:'+(sn?4:14)+'px;border-radius:'+(sn?'50%':'2px')+';animation-duration:'+(sn?4+Math.random()*4:.6+Math.random()*.5)+'s;animation-delay:-'+Math.random()*5+'s"></i>';
+ e.innerHTML=o}
+function fact(K){var r=Math.round(K),fz=Math.round(K-273.15);
+ if(K<273.15)return'Kelvin fact: at '+r+' K you are below water’s freezing point of 273.15 K, so watch for ice.';
+ if(K<278)return'Kelvin fact: you are only '+fz+' K above freezing (273.15 K). Water is liquid, but only just.';
+ if(K>=305)return'Kelvin fact: at '+r+' K you are about '+Math.max(0,Math.round(310.15-K))+' K below body temperature (310 K), so your body struggles to shed heat. Drink water.';
+ if(K>=291&&K<=296)return'Kelvin fact: about 293 K is the classic definition of room temperature. You are right in it.';
+ return'Kelvin fact: '+FACTS[Math.floor(Math.random()*FACTS.length)]}
+function drawCmp(){if(!CM||!W)return;var a=W.current.temperature_2m,b=CM.t,df=Math.abs(a-b)*(S.unit=='F'?1.8:1),u=U[S.unit].s.trim(),sm=Math.round(df)==0;
+ $('cmp').innerHTML='<div><div class="lab">'+S.city+'</div><div class="k">'+n(a)+'<small>'+u+'</small></div></div><div class="vs">'+(sm?'Same temperature':Math.round(df)+' '+(S.unit=='K'?'K':u)+' '+(a>b?'warmer':'colder')+' than '+CM.city)+'</div><div><div class="lab">'+CM.city+' '+CM.e+'</div><div class="k">'+n(b)+'<small>'+u+'</small></div></div>'}
+var tm2;$('q2').addEventListener('input',function(){var v=this.value.trim();clearTimeout(tm2);if(v.length<2){$('sug2').classList.remove('on');return}
+ tm2=setTimeout(function(){fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(v)+'&count=6&language=en&format=json').then(function(r){return r.json()}).then(function(d){
+  var rs=d.results||[];if(!rs.length){$('sug2').classList.remove('on');return}
+  $('sug2').innerHTML=rs.map(function(r,i){return'<div data-i="'+i+'">'+r.name+'<small>'+[r.admin1,r.country].filter(Boolean).join(', ')+'</small></div>'}).join('');$('sug2').classList.add('on');
+  Array.prototype.forEach.call($('sug2').children,function(el){el.onclick=function(){var r=rs[+el.getAttribute('data-i')];$('q2').value='';$('sug2').classList.remove('on');
+   fetch('https://api.open-meteo.com/v1/forecast?latitude='+r.latitude+'&longitude='+r.longitude+'&current=temperature_2m,weather_code,is_day&timezone=auto').then(function(x){return x.json()}).then(function(w){
+    CM={city:r.name,t:w.current.temperature_2m,e:EM[wx(w.current.weather_code,w.current.is_day)[1]]};drawCmp()}).catch(function(){toast('Could not load '+r.name)})}})}).catch(function(){})},280)});
+$('hours').addEventListener('click',function(e){var h=e.target.closest('.h');if(h)pick(+h.getAttribute('data-h'))});
+$('chart').addEventListener('click',function(e){var r=this.getBoundingClientRect(),f=((e.clientX-r.left)/r.width*700-20)/660;pick(I0+Math.max(0,Math.min(CN-1,Math.round(f*(CN-1)))))});
 chips();load();
 })();
 </script>
